@@ -1,0 +1,528 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{booktabs}
+
+\geometry{margin=1in}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Rnn}{R_{\mathrm{nn}}}
+\newcommand{\Bthr}{B_{\mathrm{thr}}}
+\newcommand{\Wbad}{W_{\mathrm{bad}}}
+
+\title{Breaking the $4n - O(1)$ Barrier for Non-Nested Matching Ramsey Numbers}
+
+\author{Serhat Tuna Atalay \\ \small Independent Researcher}
+\date{December 18, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A matching in a vertex-ordered complete graph $K_m$ is \emph{non-nested} (equivalently, a $1$-queue or $1221$-avoiding matching) if no two of its edges are nested. Let $R^*(k,n)$ denote the minimum $m$ such that every Red/Blue edge-coloring of ordered $K_m$ contains either a Red non-nested $k$-matching or a Blue non-nested $n$-matching, and let $\Rnn(n) := R^*(n,n)$. Bar\'at, Gy\'arf\'as, and T\'oth (2024) conjectured that $\Rnn(n) = 3n - 1$ and $R^*(k,n) = 2n + k - 1$ for all $1 \le k \le n$. Despite progress on small cases, off-diagonal rows $k \le 5$, and ordered Tur\'an numbers, all previously known general upper bounds remained at $\Rnn(n) \le 4n - O(1)$ (currently $4n - 6$) and $R^*(k,n) \le 2n + 2k - O(1)$.
+
+We break both $4n - O(1)$ and $2n + 2k - O(1)$ for the first time via an elementary, self-contained proof showing that for every integer $n \ge 2$,
+\[
+  \Rnn(n) \;\le\; 4n - 3 - \left\lfloor \frac{n}{480\sqrt{\log_2 n}} \right\rfloor,
+\]
+and more generally, for all integers $2 \le k \le n$,
+\[
+  R^*(k,n) \;\le\; 2n + 2k - 3 - \left\lfloor \frac{k^{3/2}}{3900\sqrt{n\log_2 n}} \right\rfloor.
+\]
+The proof combines five elementary ingredients: a super-crossing matching lemma, a prefix threshold clique and transition bound (handling shared thresholds), a zero-threshold three-block stability lemma, a dyadic martingale optional-stopping argument on Haar details, and dyadic one-dimensional Vitali covering (with factor~$3$). We also establish a matching martingale barrier proving that $n/\sqrt{\log n}$ is sharp for the one-dimensional prefix three-block framework, prove a zero-log-loss global linearity stability lemma paired with a two-dimensional single-cut $\bmod\,4$ barrier explaining why breaking the linear slope~$4$ requires multi-scale global coupling, and record an edge-balanced anti-diagonal extremal coloring of $K_{3n-2}$. All main theorems, structural lemmas, global linearity, the $\bmod\,4$ barrier, and the anti-diagonal extremal coloring have been formally verified in Lean~4 (v4.37.0 with Mathlib, zero \texttt{sorry}s, standard axioms only).
+\end{abstract}
+
+\noindent\textbf{Keywords:} Ordered Ramsey numbers; non-nested matchings; $1$-queue layouts; dyadic martingales; Vitali covering.\\
+\noindent\textbf{MSC 2020:} 05C55, 05D10, 05C70.
+
+%==============================================================================
+\section{Introduction}
+%==============================================================================
+
+Let $K_m$ denote the complete graph on the linearly ordered vertex set $[m] := \{1, 2, \dots, m\}$. Two vertex-disjoint edges $e = (i,j)$ and $f = (s,t)$ with $i < j$ and $s < t$ are \emph{nested} if $i < s < t < j$ or $s < i < j < t$. A matching $M \subseteq \binom{[m]}{2}$ is \emph{non-nested} if no two of its edges are nested; equivalently, when edges are ordered by their left endpoints $x_1 < x_2 < \dots < x_r$ (with $x_i < y_i$), their right endpoints are also strictly increasing: $y_1 < y_2 < \dots < y_r$. Non-nested matchings correspond to $1$-queue layouts in graph drawing and $1221$-avoiding partial matchings in combinatorics.
+
+Given positive integers $k \le n$, the \emph{ordered Ramsey number} $R^*(k,n)$ is the smallest integer $m$ such that every $2$-coloring $\chi : \binom{[m]}{2} \to \{\mathrm{Red}, \mathrm{Blue}\}$ contains a Red non-nested $k$-matching or a Blue non-nested $n$-matching. On the diagonal, write $\Rnn(n) := R^*(n,n)$.
+
+Bar\'at, Gy\'arf\'as, and T\'oth~\cite{BGT2024} initiated the systematic study of monochromatic non-nested matchings in ordered complete graphs and conjectured the exact values (subsequently highlighted as Open Problem~1 of the 33rd Workshop on Cycles and Colourings~\cite{CC2025}):
+\begin{equation}\label{eq:conj}
+  R^*(k,n) = 2n + k - 1 \quad (1 \le k \le n), \qquad \Rnn(n) = 3n - 1.
+\end{equation}
+The lower bound $R^*(k,n) \ge 2n + k - 1$ follows from coloring all edges incident to $[1, k-1]$ Red and all edges inside $[k, 2n + k - 2]$ Blue. On the upper-bound side, a single shifted matching of span $\lceil m/2 \rceil$ gives $R^*(k,n) \le 2n + 2k - 2$ and $\Rnn(n) \le 4n - 2$. Subsequent work on structural bounds, ordered Tur\'an numbers, and computer-checked formalizations~\cite{BGT2024,BFT2025,DeCastro2026,Flowers2026} verified~\eqref{eq:conj} for $n \le 7$ on the diagonal and $k \le 5$ off the diagonal, and improved the general diagonal bound to $\Rnn(n) \le 4n - 6$ ($n \ge 5$). However, every previously known general upper bound stalled at $4n - O(1)$ on the diagonal and $2n + 2k - O(1)$ off the diagonal.
+
+Our main results break both additive-constant barriers.
+
+\begin{theorem}[Diagonal Upper Bound]\label{thm:diag}
+For every integer $n \ge 2$,
+\[
+  \Rnn(n) \;\le\; 4n - 3 - \left\lfloor \frac{n}{480\sqrt{\log_2 n}} \right\rfloor.
+\]
+\end{theorem}
+
+\begin{theorem}[Off-Diagonal Upper Bound]\label{thm:offdiag}
+For all integers $2 \le k \le n$,
+\[
+  R^*(k,n) \;\le\; 2n + 2k - 3 - \left\lfloor \frac{k^{3/2}}{3900\sqrt{n\log_2 n}} \right\rfloor.
+\]
+\end{theorem}
+
+In particular, Theorem~\ref{thm:offdiag} gives a super-constant improvement over $2n + 2k - O(1)$ whenever $k = \omega\bigl(n^{1/3}(\log n)^{1/3}\bigr)$, and Theorem~\ref{thm:diag} establishes $\Rnn(n) \le 4n - \Omega(n/\sqrt{\log n})$.
+
+\medskip
+\noindent\textbf{Overview of the method.}
+Given a coloring $\chi$ of $K_m$ with $r^* := \mu_R([m])$ and $s^* := \mu_B([m])$, define the total deficit $\Delta_0 := 2(r^* + s^*) - m$. Tracking the prefix counts $R(x) := \mu_R([1,x])$ and $B(x) := \mu_B([1,x])$, we combine two complementary mechanisms:
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item \emph{Microscopic control (Lemma~\ref{lem:thresholds}):} Every open interval avoiding the Red (resp.\ Blue) prefix threshold set is an all-Blue (resp.\ all-Red) clique. Combined with an exact crossing-matching bound (Lemma~\ref{lem:sc}), this forces the total number of color-switch vertices (including shared thresholds) to be at most $3\Delta_0 + 3$.
+  \item \emph{Macroscopic zero-threshold stability (Lemma~\ref{lem:3block}):} Whereas two-block super-crossing suffers a linear threshold penalty and vanishes on balanced oscillations, applying our crossing construction to three consecutive blocks $(X,Y,Z)$ of equal even length $k$ yields a \emph{zero-threshold} stability bound: $|D(Z) - D(Y)| \le 3\Delta(X\cup Y\cup Z) + 2$ and $|D(Y) - D(X)| \le 3\Delta(X\cup Y\cup Z) + 2$, where $D := B - R$.
+\end{enumerate}
+Summing Lemma~\ref{lem:3block} over all $\log_2 n$ dyadic scales via Haar--Parseval gives $\Delta_0 = \Omega(n/\log n)$. Replacing the full sum with a top-down dyadic martingale stopping time at jump threshold $\tau \sim 1/\sqrt{\log_2 n}$ (Optional Stopping) together with dyadic $1$D Vitali covering (covering factor~$3$) sharpens this to $\Omega(n/\sqrt{\log n})$. For Theorem~\ref{thm:offdiag}, a discrete Intermediate Value Theorem argument on a sliding window unifies the entire range $2 \le k \le n$.
+
+In Section~\ref{sec:barrier}, we show that $n/\sqrt{\log n}$ is sharp for the $1$D prefix three-block framework (Theorem~\ref{thm:barrier}). We then prove a \emph{Global Linearity Lemma} (Lemma~\ref{lem:linearity}) with zero logarithmic loss and establish a complementary $2$D single-cut bipartite barrier (Proposition~\ref{prop:2d-barrier}), demonstrating why breaking the linear slope~$4$ requires multi-scale global coupling beyond both $1$D prefix statistics and single-cut bipartite LIS bounds. Finally, Proposition~\ref{prop:antidiag} records an edge-balanced anti-diagonal extremal coloring of $K_{3n-2}$.
+
+%==============================================================================
+\section{Preliminaries and Core Structural Lemmas}\label{sec:lemmas}
+%==============================================================================
+
+Fix a $2$-coloring $\chi : \binom{[m]}{2} \to \{\mathrm{Red}, \mathrm{Blue}\}$. For any $S \subseteq [m]$ with the induced linear order, let $\mu_R(S)$ and $\mu_B(S)$ denote the maximum sizes of Red and Blue non-nested matchings with both endpoints in $S$. Set
+\[
+  r^* := \mu_R([m]), \qquad s^* := \mu_B([m]), \qquad \Delta_0 := 2(r^* + s^*) - m.
+\]
+For $x \in \{0, 1, \dots, m\}$, set $R(x) := \mu_R([1,x])$ and $B(x) := \mu_B([1,x])$, with $R(0) = B(0) = 0$. For any interval $I = [a+1, b] \subseteq [1,m]$ of length $|I| = b - a$, write
+\[
+  R(I) := R(b) - R(a), \qquad B(I) := B(b) - B(a), \qquad D(I) := B(I) - R(I),
+\]
+and define the \emph{prefix local deficit}
+\[
+  \Delta(I) := 2\bigl(R(I) + B(I)\bigr) - |I|.
+\]
+
+\begin{lemma}[Basic Prefix Properties]\label{lem:basic}
+For every $2$-coloring of $K_m$:
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em,itemsep=2pt]
+  \item $R(x) - R(x-1) \in \{0,1\}$ and $B(x) - B(x-1) \in \{0,1\}$ for all $x \in [1,m]$.
+  \item For disjoint consecutive intervals $I_1 < I_2$, $\mu_R(I_1) + \mu_R(I_2) \le \mu_R(I_1 \cup I_2)$ and $\mu_B(I_1) + \mu_B(I_2) \le \mu_B(I_1 \cup I_2)$. In particular, $\mu_R(I) \le R(I)$ and $\mu_B(I) \le B(I)$ for every interval $I \subseteq [1,m]$.
+  \item For every interval $I = [a+1, b]$ of length $\ell = b - a$, $\mu_R(I) + \mu_B(I) \ge \lfloor \ell/2 \rfloor$.
+  \item If $I_1, \dots, I_q$ partition $[1,m]$, then $\sum_{j=1}^q \Delta(I_j) = \Delta_0$. Moreover, for every interval $I$ of length $\ell$, $\Delta(I) \ge 0$ when $\ell$ is even and $\Delta(I) \ge -1$ when $\ell$ is odd.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Deleting vertex $x$ from a maximum Red non-nested matching in $[1,x]$ removes at most one edge.
+(ii) Every edge $(u_1,v_1)$ in $I_1$ and $(u_2,v_2)$ in $I_2$ satisfy $u_1 < v_1 < u_2 < v_2$, so they are disjoint and separated, hence non-nested. Taking $I_1 = [1,a]$ and $I_2 = [a+1,b]$ gives $R(a) + \mu_R(I) \le R(b)$.
+(iii) Let $h := \lfloor \ell/2 \rfloor$. The $h$ shifted edges $\{(a+i, a+h+i) : 1 \le i \le h\} \subseteq \binom{I}{2}$ are pairwise vertex-disjoint and have equal length $h$, so no two can be nested. Splitting by color gives $\mu_R(I) + \mu_B(I) \ge h$.
+(iv) Telescoping yields additivity; (ii) and (iii) give $\Delta(I) \ge 2\lfloor \ell/2 \rfloor - \ell \in \{0, -1\}$.
+\end{proof}
+
+\begin{lemma}[Super-Crossing Matching Lemma]\label{lem:sc}
+Let $U < V$ be consecutive intervals of sizes $|U| = u$ and $|V| = v$. For every $k \in \{0, 1, \dots, \min(u,v)\}$, let $F = \{(U_{u-k+i}, V_i) : 1 \le i \le k\} = F_R \sqcup F_B$ be the $k$ shifted crossing edges between the last $k$ vertices of $U$ and the first $k$ vertices of $V$, with $r := |F_R|$ and $b := |F_B| = k - r$. Then
+\begin{align}
+  \mu_R(U \cup V) &\;\ge\; r + \min\Bigl(u - k,\; \Bigl\lfloor \frac{u - r}{2} \Bigr\rfloor\Bigr) - \mu_B(U), \label{eq:sc-r}\\
+  \mu_B(U \cup V) &\;\ge\; b + \min\Bigl(v - k,\; \Bigl\lfloor \frac{v - b}{2} \Bigr\rfloor\Bigr) - \mu_R(V). \label{eq:sc-b}
+\end{align}
+Consequently, setting $P := \mu_R(U \cup V) + \mu_B(U)$ and $Q := \mu_B(U \cup V) + \mu_R(V)$,
+\begin{equation}\label{eq:sc-bound}
+  u + v \;\le\; 2\max(P, Q) + \min(P, Q) + 1.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Write $U = \{\ell_1 < \dots < \ell_u\}$ and $V = \{w_1 < \dots < w_v\}$. Let $S_R \subseteq \{\ell_{u-k+1}, \dots, \ell_u\}$ be the $r$ left endpoints of $F_R$, let $U' := U \setminus S_R$ ($|U'| = u - r$), and set $t := \min(u - k, \lfloor (u - r)/2 \rfloor)$.
+
+Since $t \le u - k$ and $S_R$ avoids $\{\ell_1, \dots, \ell_{u-k}\}$, the $t$ smallest elements of $U'$ are $\ell_1 < \dots < \ell_t$. Since $2t \le |U'|$, they are disjoint from the $t$ largest elements $q_1 < \dots < q_t$ of $U'$. Define the shifted matching $M_U := \{(\ell_i, q_i) : 1 \le i \le t\}$. Then $M_U \cup F_R$ is vertex-disjoint (as $U' \cap S_R = \emptyset$ and $U \cap V = \emptyset$). Within $M_U$ and within $F_R$, edges are non-nested by monotonicity of endpoints. For any $(\ell_i, q_i) \in M_U$ and $(s, w) \in F_R$, we have $\ell_i \le \ell_{u-k} < s$ and $q_i \in U < V \ni w$, so neither edge encloses the other. Splitting $M_U = M_{U,R} \sqcup M_{U,B}$ by color yields $|M_{U,B}| \le \mu_B(U)$ and $|M_{U,R}| + |F_R| \le \mu_R(U \cup V)$, proving~\eqref{eq:sc-r}.
+
+Reversing the linear order on $U \cup V$ places $V$ before $U$ while preserving the exact edge set $F = \{(\ell_{u-k+j}, w_j)\}_{j=1}^k$; swapping Red and Blue then gives~\eqref{eq:sc-b}.
+
+For~\eqref{eq:sc-bound}, assume for contradiction that $u + v \ge P + Q + \max(P,Q) + 2$, and choose $k := \min(u, v, u + v - P - Q - 1) \in \{0, \dots, \min(u,v)\}$. By~\eqref{eq:sc-r}--\eqref{eq:sc-b}, some $r, b \ge 0$ with $r + b = k$ satisfy
+\[
+  r + \min\Bigl(u - k, \Bigl\lfloor \frac{u-r}{2} \Bigr\rfloor\Bigr) \le P, \qquad
+  b + \min\Bigl(v - k, \Bigl\lfloor \frac{v-b}{2} \Bigr\rfloor\Bigr) \le Q.
+\]
+Note that $r + (u - k) = u - b$ and $b + (v - k) = v - r$. We cannot have both $u - b \le P$ and $v - r \le Q$, since adding gives $u + v - k \le P + Q$, contradicting $k \le u + v - P - Q - 1$.
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item If $u - b > P$ and $v - r \le Q$, the second branch of the first minimum holds: $\lfloor (u+r)/2 \rfloor \le P$, so $u + r \le 2P + 1$. Adding $v - r \le Q$ yields $u + v \le 2P + Q + 1 \le P + Q + \max(P,Q) + 1$, contradiction.
+  \item If $v - r > Q$ and $u - b \le P$, symmetrically $v + b \le 2Q + 1$ and $u - b \le P$ give $u + v \le P + 2Q + 1$, contradiction.
+  \item If $u - b > P$ and $v - r > Q$, then $k < u$ (else $u - b = r \le P$) and $k < v$ (else $v - r = b \le Q$), so $k = u + v - P - Q - 1$. Both second branches hold, giving $u + r \le 2P + 1$ and $v + b \le 2Q + 1$. Summing gives $u + v + k \le 2P + 2Q + 2$, i.e., $2(u+v) \le 3P + 3Q + 3$, contradicting $u + v \ge P + Q + \max(P,Q) + 2 \implies 2(u+v) \ge 3P + 3Q + 4$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{corollary}[Global Super-Crossing Gain]\label{cor:sc-global}
+For any cut $u \in \{0, 1, \dots, m\}$ with $r_1 = R(u)$, $b_1 = B(u)$, $r_2 = r^* - r_1$, and $b_2 = s^* - b_1$,
+\[
+  \Delta_0 + 1 \;\ge\; \max\bigl(\min(r_1, b_2) - b_1 - r_2,\;\; \min(b_1, r_2) - r_1 - b_2\bigr).
+\]
+\end{corollary}
+
+\begin{proof}
+Apply~\eqref{eq:sc-bound} to $U = [1,u]$ and $V = [u+1,m]$. By Lemma~\ref{lem:basic}(ii), $P = r^* + b_1 = r_1 + r_2 + b_1$ and $Q \le s^* + r_2 = b_1 + b_2 + r_2$. Since $\max(P,Q) \le b_1 + r_2 + \max(r_1, b_2)$,
+\[
+  m \le P + Q + \max(P,Q) + 1 \le 2(r^* + s^*) + 1 - \bigl(\min(r_1, b_2) - b_1 - r_2\bigr).
+\]
+Swapping Red and Blue yields the second term.
+\end{proof}
+
+\begin{lemma}[Threshold Cliques, Gap Identity, and Bad-Vertex Bound]\label{lem:thresholds}
+Define the prefix threshold sets
+\[
+  A := \{x \in [1,m] : R(x) = R(x-1) + 1\}, \qquad \Bthr := \{x \in [1,m] : B(x) = B(x-1) + 1\},
+\]
+and let $C := A \cap \Bthr$ with $c := |C|$. Partition $[1,m] \setminus C$ into $c+1$ (possibly empty) open segments $Z_0, \dots, Z_c$, and within each $Z_\ell$ group $(A \cup \Bthr) \cap Z_\ell$ into $t_\ell \ge 0$ maximal alternating monochromatic runs $R_{\ell,1}, \dots, R_{\ell,t_\ell}$. Set
+\[
+  \Wbad := C \;\cup\; \{\min(R_{\ell, j+1}) : 0 \le \ell \le c,\; 1 \le j \le t_\ell - 1\}.
+\]
+Then:
+\begin{enumerate}[label=(\roman*),leftmargin=2.2em,itemsep=2pt]
+  \item Every interval disjoint from $A$ is an all-Blue clique; every interval disjoint from $\Bthr$ is an all-Red clique. Consequently, every open gap between consecutive elements of $\{0\} \cup A \cup \Bthr \cup \{m+1\}$ has size at most $1$.
+  \item Letting $E$ be the number of empty gaps among these $r^* + s^* - c + 1$ gaps, $\Delta_0 = 2c + E - 1$.
+  \item $|\Wbad| \le 3\Delta_0 + 3$.
+  \item Every interval $I \subseteq [1,m]$ with $I \cap \Wbad = \emptyset$ satisfies either $I \cap A = \emptyset$ or $I \cap \Bthr = \emptyset$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) If $J = [u,v]$ avoids $A$, then $\mu_R(J) \le R(v) - R(u-1) = 0$ by Lemma~\ref{lem:basic}(ii), so $J$ has no Red edges and is an all-Blue clique; symmetrically for $\Bthr$. An open gap avoiding both $A$ and $\Bthr$ has no edges at all, hence size $\le 1$.
+
+(ii) Since $|A \cup \Bthr| = r^* + s^* - c$, there are $r^* + s^* - c + 1$ gaps of size $0$ or $1$, giving $m = 2(r^* + s^* - c) + 1 - E$ and hence $\Delta_0 = 2c + E - 1$.
+
+(iii) For any adjacent runs $R_{\ell,j}$ (size $p \ge 1$) and $R_{\ell,j+1}$ (size $q \ge 1$) in $Z_\ell$, assume WLOG $R_{\ell,j} \subseteq A \setminus C$ and $R_{\ell,j+1} \subseteq \Bthr \setminus C$. Let $x_{\mathrm{left}}$ be the predecessor of $\min(R_{\ell,j})$ in $\{0\} \cup A \cup \Bthr$ and $y_{\mathrm{right}}$ be the successor of $\max(R_{\ell,j+1})$ in $A \cup \Bthr \cup \{m+1\}$. Set $U := (x_{\mathrm{left}}, \min(R_{\ell,j+1}))$ and $V := [\min(R_{\ell,j+1}), y_{\mathrm{right}})$. By~(i), $U$ is an all-Red clique ($\mu_B(U)=0$) and $V$ is an all-Blue clique ($\mu_R(V)=0$). Moreover, $U \cup V = (x_{\mathrm{left}}, y_{\mathrm{right}})$ contains exactly $p$ elements of $A$ and $q$ elements of $\Bthr$, so $\mu_R(U \cup V) \le p$ and $\mu_B(U \cup V) \le q$ by Lemma~\ref{lem:basic}(ii). Letting $e_{\ell,j}$ be the number of empty gaps among the $p+q+1$ gaps inside $(x_{\mathrm{left}}, y_{\mathrm{right}})$, we have $|U| + |V| = 2(p+q) + 1 - e_{\ell,j}$. Lemma~\ref{lem:sc} yields $|U| + |V| \le 2(p+q) - \min(p,q) + 1$, so $e_{\ell,j} \ge \min(p,q) \ge 1$.
+
+Because distinct segments $Z_\ell$ are separated by $C$, each gap in $[1,m]$ belongs to a unique $Z_\ell$. Within $Z_\ell$, internal gaps of a run are covered by at most $2$ adjacent run pairs and transition gaps by at most $3$ pairs. Summing over all $(\ell, j)$ gives $3E \ge \sum_{\ell=0}^c \max(0, t_\ell - 1)$, whence
+\[
+  |\Wbad| = c + \sum_{\ell=0}^c \max(0, t_\ell - 1) \le c + 3E \le 3(2c + E) = 3\Delta_0 + 3.
+\]
+
+(iv) If $I$ avoids $\Wbad$, then $I \cap C = \emptyset$, so $I$ lies within a single segment $Z_\ell$. If $I$ contained both $x \in A \setminus C$ and $y \in \Bthr \setminus C$, they would lie in distinct runs $R_{\ell, j_1}$ and $R_{\ell, j_2}$; assuming WLOG $x < y$, the vertex $\min(R_{\ell, j_1 + 1})$ lies between $x$ and $y$, hence in $I \cap \Wbad$, contradiction.
+\end{proof}
+
+\begin{corollary}[Base Bound]\label{cor:base}
+For all integers $2 \le k \le n$, $R^*(k,n) \le 2n + 2k - 3$.
+\end{corollary}
+
+\begin{proof}
+Suppose $m = 2n + 2k - 3$ admits a coloring with $r^* \le k-1$ and $s^* \le n-1$. Then $\Delta_0 = 2(r^* + s^*) - m \le -1$. By Lemma~\ref{lem:thresholds}(ii), $2c + E = \Delta_0 + 1 \le 0$, forcing $c = E = 0$ and $r^* = k-1 \ge 1$, $s^* = n-1 \ge 1$. Hence $A$ and $\Bthr$ are both nonempty ($t_0 \ge 2$), so Lemma~\ref{lem:thresholds}(iii) gives $3E \ge t_0 - 1 \ge 1$, contradicting $E = 0$.
+\end{proof}
+
+\begin{lemma}[Zero-Threshold Three-Block Stability Lemma]\label{lem:3block}
+Let $0 \le x_0 < x_1 < x_2 < x_3 \le m$ with $x_1 - x_0 = x_2 - x_1 = x_3 - x_2 = k \ge 1$. Set $X = [x_0+1, x_1]$, $Y = [x_1+1, x_2]$, $Z = [x_2+1, x_3]$, and $I = X \cup Y \cup Z$. Then:
+\begin{align}
+  3k - 1 &\;\le\; 2\mu_R(I) + \mu_B(I) + 2\mu_B(X \cup Y) - \mu_B(X), \label{eq:3b-fwd}\\
+  3k - 1 &\;\le\; 2\mu_R(I) + \mu_B(I) + 2\mu_B(Y \cup Z) - \mu_B(Z). \label{eq:3b-rev}
+\end{align}
+Moreover, for every $k \ge 1$,
+\begin{equation}\label{eq:3b-gen}
+  \max\bigl(|B(Z)-B(Y)|,\; |R(Z)-R(Y)|,\; |B(Y)-B(X)|,\; |R(Y)-R(X)|\bigr) \;\le\; \frac{3}{2}\Delta(I) + \frac{5}{2},
+\end{equation}
+and whenever $k$ is even,
+\begin{equation}\label{eq:3b-even}
+  \max\bigl(|D(Z) - D(Y)|,\;\; |D(Y) - D(X)|\bigr) \;\le\; 3\Delta(I) + 2.
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Apply Lemma~\ref{lem:sc}~\eqref{eq:sc-r} to $U := X \cup Y$ ($u = 2k$) and $V := Z$ ($v = k$) with shift $k$. Since $u - k = k$ and $\lfloor (2k - r)/2 \rfloor = k - \lceil r/2 \rceil \le k$ for every $0 \le r \le k$, we obtain
+\[
+  \mu_R(I) \ge r + \Bigl\lfloor \frac{2k - r}{2} \Bigr\rfloor - \mu_B(X \cup Y) = k + \Bigl\lfloor \frac{r}{2} \Bigr\rfloor - \mu_B(X \cup Y) \ge k + \frac{r-1}{2} - \mu_B(X \cup Y),
+\]
+so $r \le 2\mu_R(I) + 2\mu_B(X \cup Y) - 2k + 1$. On the other hand, since $X < Y \cup Z$, any Blue non-nested matching inside $X$ combines without nesting with the $k - r$ Blue edges of $F$, giving $\mu_B(X) + (k - r) \le \mu_B(I)$, i.e., $r \ge k + \mu_B(X) - \mu_B(I)$. Eliminating $r$ gives~\eqref{eq:3b-fwd}, and reversing the order on $I$ yields~\eqref{eq:3b-rev}.
+
+Set $r_1 = R(X), r_2 = R(Y), r_3 = R(Z)$, $b_1 = B(X), b_2 = B(Y), b_3 = B(Z)$, and $\Delta_j = \Delta(\text{block } j)$, so $\Delta(I) = \Delta_1 + \Delta_2 + \Delta_3$. By Lemma~\ref{lem:basic}(ii)--(iii), $\mu_R(I) \le r_1 + r_2 + r_3$, $\mu_B(I) \le b_1 + b_2 + b_3$, $\mu_B(X \cup Y) \le b_1 + b_2$, and $-\mu_B(X) \le r_1 - \lfloor k/2 \rfloor$. Writing $\eta := k/2 - \lfloor k/2 \rfloor \in \{0, 1/2\}$ and substituting into~\eqref{eq:3b-fwd} yields
+\[
+  \frac{7}{2}k - 1 - \eta \le 3(r_1 + b_1) + 2(r_2 + b_2) + (r_3 + b_3) + b_2 + r_3.
+\]
+Using $r_j + b_j = (k + \Delta_j)/2$ and substituting $\frac{1}{2}k = r_3 + b_3 - \frac{1}{2}\Delta_3$ cancels $r_3$ identically:
+\[
+  b_3 - b_2 \le \frac{3}{2}\Delta_1 + \Delta_2 + \Delta_3 + 1 + \eta.
+\]
+Swapping Red and Blue gives $r_3 - r_2 \le \frac{3}{2}\Delta_1 + \Delta_2 + \Delta_3 + 1 + \eta$, and since $b_2 - b_3 = (r_3 - r_2) - \frac{1}{2}(\Delta_3 - \Delta_2)$, also $b_2 - b_3 \le \frac{3}{2}\Delta_1 + \frac{3}{2}\Delta_2 + \frac{1}{2}\Delta_3 + 1 + \eta$. For general $k$, $\eta \le 1/2$ and $\Delta_2, \Delta_3 \ge -1$ give $|b_3 - b_2|, |r_3 - r_2| \le \frac{3}{2}\Delta(I) + \frac{5}{2}$, and~\eqref{eq:3b-rev} symmetrically bounds $|b_1 - b_2|, |r_1 - r_2|$, proving~\eqref{eq:3b-gen}.
+
+When $k$ is even, $\eta = 0$ and $\Delta_1, \Delta_2, \Delta_3 \ge 0$. Using $D(Z) - D(Y) = 2(b_3 - b_2) - \frac{1}{2}(\Delta_3 - \Delta_2)$, we get
+\[
+  D(Z) - D(Y) \le 3\Delta_1 + \frac{5}{2}\Delta_2 + \frac{3}{2}\Delta_3 + 2 \le 3\Delta(I) + 2.
+\]
+Swapping colors bounds $D(Y) - D(Z) \le 3\Delta(I) + 2$, and applying the same calculation to~\eqref{eq:3b-rev} gives $|D(Y) - D(X)| \le 3\Delta(I) + 2$, proving~\eqref{eq:3b-even}.
+\end{proof}
+
+%==============================================================================
+\section{Proofs of Theorems~\ref{thm:diag} and~\ref{thm:offdiag}}\label{sec:proofs}
+%==============================================================================
+
+We first isolate the shared dyadic martingale stopping-time and dyadic Vitali covering engine on any window of length $2N_2$.
+
+\begin{proposition}[Window Stopping-Time Engine]\label{prop:engine}
+Let $N_2 = 2^J$ ($J \ge 5$) and let $W = [t+1, t + 2N_2] \subseteq [1,m]$ be a vertex window of length $2N_2$ such that either $t + 3N_2 \le m$ (right-extendable) or $t \ge N_2$ (left-extendable). Let $g_{\mathrm{out}} \in \{1, 2\}$ be the maximum number of odd-length outer gaps in $[1,m] \setminus W$ ($g_{\mathrm{out}} = 1$ if $t = 0$, and $g_{\mathrm{out}} \le 2$ always). Set $\bar{D}_W := D(W)/N_2$ and $V_W := N_2(1 - \bar{D}_W^2)$.
+
+If $V_W > 0$ and $\tau > 0$ satisfies both $J N_2 \tau^2 < V_W$ and $2s_0 \le N_2$, where $s_0 := 2^{\lceil \log_2(2/\tau) \rceil}$, then
+\begin{equation}\label{eq:engine}
+  \Delta_0 + g_{\mathrm{out}} \;>\; \frac{\tau}{32}\bigl(V_W - J N_2 \tau^2\bigr).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Partition $W$ into $N_2$ consecutive length-$2$ blocks $P_i := \{t + 2i - 1, t + 2i\}$ ($i = 1, \dots, N_2$), and set $r_i := R(P_i)$, $b_i := B(P_i)$, $D_i := b_i - r_i$. Then $\bar{D}_W = \frac{1}{N_2}\sum_{i=1}^{N_2} D_i$.
+
+Run a top-down stopping time on the dyadic tree of block indices $\{1, \dots, N_2\}$. For any dyadic interval $I$ of block size $|I| = 2s \ge 2s_0$ with left child $Y$ and right child $Z$ (each of size $s$), let $I_v = Y_v \sqcup Z_v \subseteq W$ be the corresponding vertex intervals ($|Y_v| = |Z_v| = 2s = |I|$), and define the Haar detail
+\[
+  d_I := \frac{\bar{D}_Z - \bar{D}_Y}{2} = \frac{D(Z_v) - D(Y_v)}{|I|}.
+\]
+Starting from the root $\{1, \dots, N_2\}$: if $|I| = s_0$, stop and place $I \in \mathcal{S}_2$; else if $|d_I| \ge \tau$, stop and place $I \in \mathcal{S}_1$; otherwise place $I \in \mathcal{U}$ and recurse on $Y$ and $Z$.
+
+Then $\mathcal{S}_1 \cup \mathcal{S}_2$ partitions $\{1, \dots, N_2\}$. Splitting a node $I$ increases $\sum |K|\bar{D}_K^2$ by $s(\bar{D}_I - d_I)^2 + s(\bar{D}_I + d_I)^2 - 2s\bar{D}_I^2 = |I| d_I^2$, so induction over the finite tree yields the exact Optional Stopping identity:
+\begin{equation}\label{eq:os-id}
+  \sum_{I \in \mathcal{S}_1} |I|\,\bar{D}_I^2 + \sum_{I \in \mathcal{S}_2} |I|\,\bar{D}_I^2 - N_2\bar{D}_W^2 \;=\; \sum_{I \in \mathcal{U}} |I|\,d_I^2.
+\end{equation}
+Since $\mathcal{U}$ spans at most $J - \log_2 s_0 < J$ levels and every $I \in \mathcal{U}$ has $|d_I| < \tau$, the right-hand side of~\eqref{eq:os-id} is strictly less than $J N_2 \tau^2$.
+
+Call a leaf $I \in \mathcal{S}_2$ \emph{clean} if $I_v \cap \Wbad = \emptyset$ and every $P_i \subseteq I_v$ satisfies $r_i + b_i = 1$. On every clean leaf, Lemma~\ref{lem:thresholds}(iv) forces either $D_i \equiv +1$ or $D_i \equiv -1$ throughout $I$, so $\bar{D}_I^2 = 1$. By Lemma~\ref{lem:basic}(ii)--(iii), $r_i + b_i \ge \mu_R(P_i) + \mu_B(P_i) \ge 1$ for every $i$, so every term $r_i + b_i - 1$ is nonnegative. Hence the number of dirty leaves in $\mathcal{S}_2$ is at most
+\[
+  |\Wbad| + \sum_{i=1}^{N_2}(r_i + b_i - 1) = |\Wbad| + \frac{1}{2}\Delta(W) \le (3\Delta_0 + 3) + \frac{\Delta_0 + g_{\mathrm{out}}}{2} \le \frac{7}{2}(\Delta_0 + g_{\mathrm{out}}),
+\]
+using Lemma~\ref{lem:thresholds}(iii) and $\Delta(W) \le \Delta_0 + g_{\mathrm{out}}$. Dropping $\sum_{I \in \mathcal{S}_1} |I|\bar{D}_I^2 \ge 0$ and writing $\sum_{I \in \mathcal{S}_2} |I| = N_2 - \sum_{I \in \mathcal{S}_1} |I|$,~\eqref{eq:os-id} gives
+\begin{equation}\label{eq:s1-lower}
+  \sum_{I \in \mathcal{S}_1} |I| + \frac{7}{2} s_0(\Delta_0 + g_{\mathrm{out}}) \;>\; V_W - J N_2 \tau^2.
+\end{equation}
+
+For each $I \in \mathcal{S}_1$, write $I_v = [a_I + 1, a_I + 2k_I]$ where $k_I = |I| \le N_2$ is even and $a_I - t$ is a multiple of $2k_I$ (dyadic alignment inside $W$). Define the extended triple
+\[
+  T_I := \begin{cases}
+    [a_I + 1,\; a_I + 3k_I] & \text{if } t + 3N_2 \le m \text{ (right-extendable)},\\
+    [a_I - k_I + 1,\; a_I + 2k_I] & \text{otherwise (left-extendable, } t \ge N_2\text{)}.
+  \end{cases}
+\]
+In either case $T_I \subseteq [1,m]$. Sort $\mathcal{S}_1$ in non-increasing order of $k_I$ and greedily select $\mathcal{P} \subseteq \mathcal{S}_1$ with pairwise disjoint triples $\{T_I : I \in \mathcal{P}\}$. We claim that every $I' \in \mathcal{S}_1$ satisfies $I'_v \subseteq [a_I - 2k_I + 1, a_I + 4k_I]$ for some $I \in \mathcal{P}$: indeed, if $I' \notin \mathcal{P}$, then $T_{I'} \cap T_I \neq \emptyset$ for some $I \in \mathcal{P}$ with $k_{I'} \le k_I$ (hence $2k_{I'} \mid 2k_I$), and $I'_v$ is disjoint from $I_v$. In the right-extendable case:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item If $I'_v$ lies left of $I_v$, then $a_{I'} + 2k_{I'} \le a_I$ and $a_{I'} + 3k_{I'} > a_I$. If $k_{I'} = k_I$, dyadic alignment forces $a_{I'} = a_I - 2k_I$; if $k_{I'} \le k_I/2$, then $a_{I'} > a_I - 3k_{I'} \ge a_I - \frac{3}{2}k_I > a_I - 2k_I$. Thus $I'_v \subseteq [a_I - 2k_I + 1, a_I]$.
+  \item If $I'_v$ lies right of $I_v$, then $a_{I'} \in [a_I + 2k_I, a_I + 3k_I)$. Because $a_I + 2k_I$ and $a_I + 4k_I$ are consecutive multiples of $2k_I$ (shifted by $t$) and $2k_{I'} \mid 2k_I$, the dyadic interval $I'_v$ cannot cross $a_I + 4k_I$, so $I'_v \subseteq [a_I + 2k_I + 1, a_I + 4k_I]$.
+\end{itemize}
+By mirror symmetry, the identical containment $I'_v \subseteq [a_I - 2k_I + 1, a_I + 4k_I]$ (of length $6k_I = 3|I_v|$) holds in the left-extendable case. Since $\{I'_v : I' \in \mathcal{S}_1\}$ are pairwise disjoint,
+\[
+  \sum_{I' \in \mathcal{S}_1} |I'| = \frac{1}{2}\sum_{I' \in \mathcal{S}_1} |I'_v| \le \frac{3}{2}\sum_{I \in \mathcal{P}} |I_v| = 3\sum_{I \in \mathcal{P}} |I|.
+\]
+
+For each $I \in \mathcal{P}$, $|I| = k_I \ge 2s_0 \ge 4/\tau$ is even, so $\tau |I| \ge 4$ and $2 \le \frac{1}{2}\tau |I|$. By Lemma~\ref{lem:3block}~\eqref{eq:3b-even} applied to $T_I$,
+\[
+  3\Delta(T_I) + 2 \ge |D(Z_v) - D(Y_v)| = |I|\,|d_I| \ge \tau |I| \implies \Delta(T_I) \ge \frac{\tau}{6}|I|.
+\]
+Every endpoint of every $T_I$ is congruent to $t \pmod 2$, so every internal gap between consecutive triples in $\mathcal{P}$ has even length ($\Delta \ge 0$), and at most $g_{\mathrm{out}}$ outer gaps in $[1,m] \setminus \bigcup_{I \in \mathcal{P}} T_I$ have odd length ($\Delta \ge -1$). By Lemma~\ref{lem:basic}(iv),
+\[
+  \Delta_0 + g_{\mathrm{out}} \;\ge\; \sum_{I \in \mathcal{P}} \Delta(T_I) \;\ge\; \frac{\tau}{6}\sum_{I \in \mathcal{P}} |I| \;\ge\; \frac{\tau}{18}\sum_{I \in \mathcal{S}_1} |I|.
+\]
+(This also holds trivially when $\mathcal{S}_1 = \emptyset$, since $\Delta_0 + g_{\mathrm{out}} \ge 0$.) Substituting this and $s_0 < 4/\tau$ into~\eqref{eq:s1-lower} yields
+\[
+  \Bigl(\frac{18}{\tau} + \frac{14}{\tau}\Bigr)(\Delta_0 + g_{\mathrm{out}}) = \frac{32}{\tau}(\Delta_0 + g_{\mathrm{out}}) > V_W - J N_2 \tau^2,
+\]
+establishing~\eqref{eq:engine}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:diag}]
+For $2 \le n \le 31$, $\frac{n}{480\sqrt{\log_2 n}} < 1$, so the floor vanishes and Corollary~\ref{cor:base} applies. Assume $n \ge 32$ and let $\chi$ be a $2$-coloring of $K_m$ with $r^*, s^* \le n-1$. Set $\widetilde{\Delta} := 4(n-1) - m = \Delta_0 + 2(n-1-r^*) + 2(n-1-s^*) \ge \Delta_0$. By Corollary~\ref{cor:base}, $m \le 4n - 4$. If $m \le 3n$, then $\widetilde{\Delta} \ge n - 4 > \frac{n}{480\sqrt{\log_2 n}} - 1$ trivially; assume therefore $m \ge 3n + 1 \ge 97$. Since $m > 2(n-1)$, Lemma~\ref{lem:basic}(iii) forces $r^*, s^* \ge 1$, so Lemma~\ref{lem:thresholds}(ii)--(iii) gives $2c + E \ge 1$ and hence $\Delta_0 \ge 0$; in particular, $|s^* - r^*| \le (n-1-r^*) + (n-1-s^*) = \frac{1}{2}(\widetilde{\Delta} - \Delta_0) \le \frac{1}{2}\widetilde{\Delta}$.
+
+Set $J := \lfloor \log_2(m/3) \rfloor$ and $N_2 := 2^J$. Then $J \ge 5$, $m/6 < N_2 \le m/3$, $3N_2 \le m$, $N_2 > n/2$, and $J \le \log_2(4n/3) \le 1.084\log_2 n$ (valid for all $n \ge 32$). Consider the left-aligned window $W := [1, 2N_2]$ ($t = 0$, $g_{\mathrm{out}} = 1$, right-extendable since $3N_2 \le m$).
+
+\emph{Case 1: $|\bar{D}_W| \ge \frac{7}{10}$.}
+By color symmetry assume $R(2N_2) - B(2N_2) \ge \frac{7}{10}N_2$. Set $r_1 = R(2N_2)$, $b_1 = B(2N_2)$, $r_2 = r^* - r_1$, $b_2 = s^* - b_1$. Since $2N_2$ is even, $r_1 + b_1 = N_2 + \frac{1}{2}\Delta(W)$ with $0 \le \Delta(W) \le \Delta_0 + 1$, giving $r_1 \ge \frac{17}{20}N_2$ and $b_1 \le \frac{3}{20}N_2 + \frac{\Delta_0 + 1}{4} \le \frac{3}{20}N_2 + \frac{\widetilde{\Delta} + 1}{2}$. Moreover, $r^* \le n - 1 = \frac{m + \widetilde{\Delta}}{4} < \frac{3}{2}N_2 + \frac{\widetilde{\Delta}}{4}$ and $|s^* - r^*| \le \frac{1}{2}\widetilde{\Delta}$. Thus
+\[
+  r_1 - b_1 - r_2 = 2r_1 - b_1 - r^* \ge \frac{1}{20}N_2 - \frac{3}{4}\widetilde{\Delta} - \frac{1}{2}, \qquad
+  b_2 - b_1 - r_2 = (s^* - r^*) + r_1 - 2b_1 \ge \frac{11}{20}N_2 - \frac{3}{2}\widetilde{\Delta} - 1.
+\]
+By Corollary~\ref{cor:sc-global}, $\widetilde{\Delta} + 1 \ge \Delta_0 + 1 \ge \frac{1}{20}N_2 - \frac{3}{2}\widetilde{\Delta} - 1$, so $\widetilde{\Delta} \ge \frac{1}{50}N_2 - \frac{4}{5} > \frac{n}{100} - 1 > \frac{n}{480\sqrt{\log_2 n}} - 1$.
+
+\emph{Case 2: $|\bar{D}_W| < \frac{7}{10}$.}
+Then $V_W = N_2(1 - \bar{D}_W^2) > \frac{51}{100}N_2$. Apply Proposition~\ref{prop:engine} to $W$ with $\tau := \frac{2}{5\sqrt{J}}$ and $g_{\mathrm{out}} = 1$. Here $J N_2 \tau^2 = \frac{16}{100}N_2 < V_W$ and $s_0 = 2^{\lceil \log_2(5\sqrt{J}) \rceil}$ satisfies $2s_0 \le 2^J = N_2$ for every $J \ge 5$ (at $J = 5, 6, 7$: $s_0 = 16$, $2s_0 = 32 \le 2^J$; for $J \ge 8$: $20\sqrt{J} < 2^J$). Hence~\eqref{eq:engine} yields
+\[
+  \widetilde{\Delta} + 1 \ge \Delta_0 + 1 > \frac{2}{5 \cdot 32\sqrt{J}} \cdot \frac{35}{100}N_2 = \frac{7N_2}{1600\sqrt{J}} > \frac{7n}{3200\sqrt{1.084\log_2 n}} > \frac{n}{480\sqrt{\log_2 n}}.
+\]
+
+In both cases, $4(n-1) - m = \widetilde{\Delta} > \frac{n}{480\sqrt{\log_2 n}} - 1$, so $m < 4n - 3 - \frac{n}{480\sqrt{\log_2 n}}$. Since $m$ is an integer, $m \le 4n - 4 - \lfloor \frac{n}{480\sqrt{\log_2 n}} \rfloor$, completing the proof.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:offdiag}]
+Set $X := \frac{k^{3/2}}{3900\sqrt{n\log_2 n}}$. If $X < 1$, the floor is $0$ and Corollary~\ref{cor:base} applies. Assume $X \ge 1$; since $k \le n$, we have $k/\sqrt{\log_2 k} \ge 3900$, forcing $n \ge k \ge 14400$.
+
+Let $\chi$ be a $2$-coloring of $K_m$ with $r^* \le k-1$, $s^* \le n-1$, and set $\widetilde{\Delta} := 2(k-1) + 2(n-1) - m \ge \Delta_0$. By Corollary~\ref{cor:base}, $m \le 2n + 2k - 4 < 4n$. If $m < 2n + k$ or $\widetilde{\Delta} > k/8$, then $\widetilde{\Delta} > k/8 > X$, so the theorem holds. Assume therefore $m \ge 2n + k \ge 43200$ and $\widetilde{\Delta} \le k/8$. Since $m > 2(n-1) \ge 2(k-1)$, Lemma~\ref{lem:basic}(iii) gives $r^*, s^* \ge 1$, so Lemma~\ref{lem:thresholds}(ii)--(iii) yields $\Delta_0 \ge 0$, whence $2(k-1-r^*) \le \widetilde{\Delta}$ and $r^* \ge k - 1 - \widetilde{\Delta}/2$.
+
+Set $J := \lfloor \log_2(m/4) \rfloor$ and $N_2 := 2^J$. Then $4N_2 \le m < 8N_2$, $N_2 > m/8 > n/4$, $N_2 \le m/4 < n$, and $J < \log_2 n$. Consider the sliding windows $W(t) := [t+1, t+2N_2]$ for $0 \le t \le m - 2N_2$:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item Every $W(t)$ is either right-extendable ($t \le \frac{m}{2} - N_2 \implies t + 3N_2 \le m$) or left-extendable ($t > \frac{m}{2} - N_2 \implies t - N_2 > 0$).
+  \item Covering $[1,m]$ by $\lceil m/(2N_2) \rceil \le 4$ windows gives $t_1$ with $R(W(t_1)) \ge r^*/4$. Since $r^* \ge k - 1 - \widetilde{\Delta}/2 \ge \frac{15}{16}k - 1 > \frac{7}{8}k$, we have $R(W(t_1)) > \frac{7}{32}k$.
+  \item Packing $q := \lfloor m/(2N_2) \rfloor \in \{2,3\}$ disjoint windows gives $t_2$ with $R(W(t_2)) \le r^*/q \le \frac{m + \widetilde{\Delta}}{4q} < \frac{3}{4}N_2 + \frac{k}{64} < \frac{13}{16}N_2$ (since $k \le n$ gives $4r^* \le 4(k-1) \le m + \widetilde{\Delta}$, $m < 6N_2$ for $q=2$, $m < 8N_2$ for $q=3$, and $k \le m/3 < \frac{8}{3}N_2$).
+\end{itemize}
+Since $R(W(t+1)) - R(W(t)) \in \{-1,0,1\}$ and $\lfloor \frac{13}{16}N_2 \rfloor > \frac{7}{12}N_2 > \frac{7}{32}k$, either $t^* = t_1$ already satisfies $R(W(t^*)) \le \frac{13}{16}N_2$, or walking $t$ from $t_1$ to $t_2$ hits a $t^*$ with $R(W(t^*)) = \lfloor \frac{13}{16}N_2 \rfloor$; in either case $W := W(t^*)$ satisfies $\frac{7}{32}k < R(W) \le \frac{13}{16}N_2$.
+
+On $W$, $0 \le \Delta(W) \le \Delta_0 + 2 \le k/8 + 2$ and $\bar{D}_W = 1 + \frac{\Delta(W)}{2N_2} - \frac{2R(W)}{N_2}$, whence
+\[
+  1 - \bar{D}_W > \frac{\frac{7}{16}k - \frac{k}{16} - 1}{N_2} > \frac{k}{3N_2}, \qquad
+  1 + \bar{D}_W \ge 2 - \frac{13}{8} = \frac{3}{8}, \qquad
+  V_W = N_2(1 - \bar{D}_W^2) > \frac{k}{8}.
+\]
+Apply Proposition~\ref{prop:engine} to $W$ with $\tau := \sqrt{\frac{k}{32 N_2 J}}$ and $g_{\mathrm{out}} \le 2$. Then $J N_2 \tau^2 = \frac{k}{32} < V_W$. Moreover, $2s_0 < 8/\tau = 32\sqrt{2N_2 J/k} \le N_2 \iff k N_2 \ge 2048 J$; since $X \ge 1$ gives $k > 247(n\log_2 n)^{1/3}$ and $N_2 > n/4$, we have $k N_2 > 61 n^{4/3}(\log_2 n)^{1/3} > 2048\log_2 n > 2048 J$ for all $n \ge 14400$. Hence~\eqref{eq:engine} yields
+\[
+  \widetilde{\Delta} + 2 \ge \Delta_0 + 2 > \frac{\tau}{32}\cdot\frac{3k}{32} = \frac{3k^{3/2}}{1024\sqrt{32 N_2 J}} > \frac{k^{3/2}}{1950\sqrt{n\log_2 n}} = 2X.
+\]
+Since $X \ge 1$, $2X - 2 \ge X - 1$, giving $\widetilde{\Delta} > X - 1$ and $m \le 2n + 2k - 4 - \lfloor X \rfloor$.
+\end{proof}
+
+%==============================================================================
+\section{Barriers to Linear Slope $< 4$, Global Linearity, and Extremal Coloring}\label{sec:barrier}
+%==============================================================================
+
+\subsection{Sharpness of $n/\sqrt{\log n}$ for the 1D Prefix Framework}
+
+\begin{theorem}[Martingale Barrier]\label{thm:barrier}
+Let $N = 2^J$ ($J \ge 4$). In the abstract prefix model where a balanced sequence $D \in \{-1,+1\}^N$ ($\sum_{i=1}^N D_i = 0$) incurs deficit $\Delta_0$ subject only to:
+\begin{enumerate}[label=(\arabic*),leftmargin=2.2em,itemsep=1pt]
+  \item $\Delta_0 \ge c_1 \cdot \#\{i : D_i \neq D_{i+1}\}$, and
+  \item $\Delta_0 \ge \sum_\ell \max\bigl(0,\; \frac{1}{3}|D(Y_\ell) - D(X_\ell)| - \frac{2}{3}\bigr)$ over every family of pairwise disjoint three-block triples $T_\ell = (X_\ell, Y_\ell, Z_\ell)$ of equal length $k_\ell$,
+\end{enumerate}
+there exists a sequence $D \in \{-1, +1\}^N$ for which every lower bound implied by~(1) and~(2) is $O(N/\sqrt{\log_2 N})$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Construct a depth-$J$ dyadic martingale starting at root value $0$ with uniform step $\tau := 1/\sqrt{J}$, stopping whenever a node reaches $\pm 1$ and rounding surviving nodes at depth $J - \lceil \log_2 \sqrt{J} \rceil$ to pure monochromatic blocks of length $\ge \sqrt{J}$. Then sign switches number $\le N/\sqrt{J}$, and at every scale adjacent equal-length intervals differ in average by $O(1/\sqrt{J})$, so any disjoint family of triples yields total gain $O(N/\sqrt{J}) = O(N/\sqrt{\log_2 N})$.
+\end{proof}
+
+\subsection{Global Linearity and a 2D Single-Cut Bipartite Barrier}
+
+Although Lemma~\ref{lem:3block} cannot break the linear slope $4$ via $1$D prefix statistics alone, it yields a zero-log-loss global linearity theorem for near-$4n$ colorings.
+
+\begin{lemma}[Global Linearity of Prefix Counts]\label{lem:linearity}
+Let $\chi$ be a $2$-coloring of $K_m$ with $r^*, s^* \le n-1$ and $\widetilde{\Delta} := 4(n-1) - m$. Then for every $x \in \{0, 1, \dots, m\}$,
+\[
+  \Bigl|B(x) - \frac{x}{4}\Bigr| \;\le\; \frac{19}{6}\widetilde{\Delta} + 13, \qquad
+  \Bigl|R(x) - \frac{x}{4}\Bigr| \;\le\; \frac{19}{6}\widetilde{\Delta} + 13.
+\]
+\end{lemma}
+
+\begin{proof}
+Since $\widetilde{\Delta} \ge \Delta_0 \ge -1$ and $0 \le B(x), R(x) \le \lfloor x/2 \rfloor$, if $m < 12$ then $|B(x) - x/4|, |R(x) - x/4| \le m/4 < 3 < \frac{19}{6}\widetilde{\Delta} + 13$. Assume $m \ge 12$, and let $h(x) := B(x) - x/4$ (the proof for $R(x) - x/4$ is identical by color symmetry). We have $h(0) = 0$, $s^* \le n - 1 = \frac{m + \widetilde{\Delta}}{4}$, and $s^* = \frac{m + \Delta_0}{2} - r^* \ge \frac{m - 1}{2} - (n - 1) = \frac{m - \widetilde{\Delta}}{4} - \frac{1}{2}$, so $|h(m)| \le \frac{1}{4}\widetilde{\Delta} + \frac{1}{2}$.
+
+By Lemma~\ref{lem:3block}~\eqref{eq:3b-gen} and $\Delta(I) \le \Delta_0 + 2 \le \widetilde{\Delta} + 2$, whenever $k \ge 1$ and either $[x-k+1, x+2k] \subseteq [1,m]$ or $[x-2k+1, x+k] \subseteq [1,m]$,
+\[
+  |2h(x) - h(x+k) - h(x-k)| = |B([x+1,x+k]) - B([x-k+1,x])| \le \frac{3}{2}\Delta(I) + \frac{5}{2} \le \frac{3}{2}\widetilde{\Delta} + \frac{11}{2} =: E_1.
+\]
+Set $k_0 := \lfloor m/3 \rfloor \ge 4$. Since $m - 3k_0 \in \{0,1,2\}$ and $|h(x+1) - h(x)| \le \frac{3}{4}$, we have $|h(3k_0)| \le |h(m)| + \frac{3}{2} \le \frac{1}{4}\widetilde{\Delta} + 2$. Applying the second-difference bound on $[1,3k_0]$ at $(x,k) = (k_0, k_0)$ and $(2k_0, k_0)$ gives $|2h(k_0) - h(2k_0)| \le E_1$ and $|2h(2k_0) - h(k_0)| \le E_1 + |h(3k_0)|$. Taking linear combinations yields
+\[
+  |h(k_0)| \le E_1 + \frac{1}{3}|h(3k_0)| \le \frac{19}{12}\widetilde{\Delta} + \frac{37}{6}, \qquad
+  |h(2k_0)| \le E_1 + \frac{2}{3}|h(3k_0)| \le \frac{5}{3}\widetilde{\Delta} + \frac{41}{6}.
+\]
+
+Let $M := \max_{0 \le x \le m} |h(x)|$ be attained at $x^*$. If $3k_0 < x^* \le m$, then $M \le |h(m)| + \frac{3}{4} \le \frac{1}{4}\widetilde{\Delta} + \frac{5}{4}$. Otherwise we choose $k \ge 0$ and an anchor $a \in \{0, k_0, 2k_0, 3k_0\}$ so that the corresponding three-block interval lies in $[1,m]$:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item $0 \le x^* \le k_0$: set $k = x^*$, $a = 0$ (forward triple $[1, 3x^*] \subseteq [1, m]$).
+  \item $k_0 < x^* \le \lfloor m/2 \rfloor$: set $k = x^* - k_0$, $a = k_0$ (forward triple; $x^* + 2k = 3x^* - 2k_0 \le \frac{5m+8}{6} \le m$ for $m \ge 12$).
+  \item $\lfloor m/2 \rfloor < x^* < 2k_0$: set $k = 2k_0 - x^*$, $a = 2k_0$ (reverse triple; $x^* - 2k = 3x^* - 4k_0 \ge \frac{m+9}{6} > 0$).
+  \item $2k_0 \le x^* \le 3k_0$: set $k = 3k_0 - x^*$, $a = 3k_0$ (reverse triple; $x^* - 2k = 3x^* - 6k_0 \ge 0$).
+\end{itemize}
+If $k = 0$ then $M = |h(a)|$; if $k \ge 1$, the triangle inequality on $|2h(x^*) - h(a) - h(2x^* - a)| \le E_1$ gives $2M \le E_1 + |h(a)| + M$, hence $M \le E_1 + |h(a)|$. Across all cases,
+\[
+  M \le E_1 + |h(2k_0)| \le \Bigl(\frac{3}{2}\widetilde{\Delta} + \frac{11}{2}\Bigr) + \Bigl(\frac{5}{3}\widetilde{\Delta} + \frac{41}{6}\Bigr) = \frac{19}{6}\widetilde{\Delta} + \frac{37}{3} < \frac{19}{6}\widetilde{\Delta} + 13. \qedhere
+\]
+\end{proof}
+
+Now consider the $k \times k$ bipartite coloring matrix $M \in \{\mathrm{Red}, \mathrm{Blue}\}^{k \times k}$ ($k := \lfloor m/2 \rfloor$) between $[1,k]$ and $[k+1, 2k]$, with rows indexed $0, \dots, k-1$ and columns $0, \dots, k-1$. For each $1 \le a, b \le k$, let $R_{a,b} := [k-a, k) \times [0, b)$ be the bottom-left $a \times b$ submatrix, and let $\mathrm{LIS}_R(R_{a,b})$ and $\mathrm{LIS}_B(R_{a,b})$ denote the maximum lengths of strictly increasing (both row and column strictly increasing) Red and Blue chains inside $R_{a,b}$.
+
+Combining Lemma~\ref{lem:linearity} with the non-nested union $[1, k-a] < R_{a,b} < [k+b+1, m]$ yields
+\[
+  \mu_R([1, k-a]) = R(k-a) \ge \frac{k-a}{4} - \frac{19}{6}\widetilde{\Delta} - 13,
+\]
+and for $u := k + b$, by Lemma~\ref{lem:basic}(ii)--(iii), $s^* \le \frac{m + \widetilde{\Delta}}{4}$, and Lemma~\ref{lem:linearity},
+\begin{align*}
+  \mu_R([u+1, m]) &\ge \frac{m - u - 1}{2} - \bigl(s^* - B(u)\bigr) \\
+  &= \frac{m - u}{4} - \frac{1}{2} + \Bigl(\frac{m}{4} - s^*\Bigr) + \Bigl(B(u) - \frac{u}{4}\Bigr)
+   \ge \frac{m - k - b}{4} - \frac{41}{12}\widetilde{\Delta} - \frac{27}{2}.
+\end{align*}
+Canceling $m$ and $k$ gives $\max\bigl(\mathrm{LIS}_R(R_{a,b}), \mathrm{LIS}_B(R_{a,b})\bigr) \le \frac{a+b}{4} + 7\widetilde{\Delta} + 27$ for every $1 \le a, b \le k$. Thus, if every $k \times k$ binary matrix had excess $\Omega(k)$ over $\frac{a+b}{4}$ on some $R_{a,b}$, linear slope $\Rnn(n) \le (4-c)n + O(1)$ would follow immediately. The next proposition shows that this single-cut $2$D barrier is also tight.
+
+\begin{proposition}[2D Single-Cut Bipartite Barrier]\label{prop:2d-barrier}
+For any $k \ge 1$, define $M \in \{\mathrm{Red}, \mathrm{Blue}\}^{k \times k}$ by
+\[
+  M[i,j] := \begin{cases}
+    \mathrm{Red} & \text{if } (i + j) \bmod 4 \in \{0, 1\},\\
+    \mathrm{Blue} & \text{if } (i + j) \bmod 4 \in \{2, 3\}.
+  \end{cases}
+\]
+Then for every $1 \le a, b \le k$,
+\[
+  \max\bigl(\mathrm{LIS}_R(R_{a,b}),\; \mathrm{LIS}_B(R_{a,b})\bigr) \;\le\; \left\lfloor \frac{a + b + 3}{4} \right\rfloor \;\le\; \frac{a + b}{4} + \frac{3}{4}.
+\]
+\end{proposition}
+
+\begin{proof}
+Let $(i_1, j_1), \dots, (i_r, j_r)$ be any strictly increasing Red chain in $R_{a,b} = [k-a, k) \times [0, b)$, and set $s_t := i_t + j_t$. Since $i_{t+1} \ge i_t + 1$ and $j_{t+1} \ge j_t + 1$, we have $s_{t+1} - s_t \ge 2$ for every $t$. Write $s_t = 4q_t + \rho_t$ with $\rho_t \in \{0, 1\}$. Because $s_{t+1} - s_t \ge 2$, the integers $q_1 < q_2 < \dots < q_r$ are strictly increasing, so $q_r - q_1 \ge r - 1$. Consequently,
+\[
+  a + b - 2 = (k + b - 2) - (k - a) \ge s_r - s_1 = 4(q_r - q_1) + (\rho_r - \rho_1) \ge 4(r - 1) - 1 = 4r - 5,
+\]
+giving $r \le \lfloor (a + b + 3)/4 \rfloor \le \frac{a+b}{4} + \frac{3}{4}$. The Blue bound is identical via $\rho_t \in \{2, 3\}$.
+\end{proof}
+
+\begin{remark}
+Even interleaved three-part super-crossing ($M_L \cup F_R \cup M_R$ across a single cut $[1,k] \mid [k+1,2k]$) stalls against Proposition~\ref{prop:2d-barrier}: using a Red chain $F_R$ of size $r$ leaves at most $\lfloor (k-r)/2 \rfloor$ internal shifted edges on each side, giving $r + 2\lfloor(k-r)/2\rfloor - \mu_B([1,k]) - \mu_B([k+1,2k]) \le k - \frac{k}{2} = \frac{k}{2}$. By contrast, in the full graph $K_m$, the global $\bmod\,4$ coloring is immediately ruled out by constant-length edge sets $E_s := \{(i, i+s) : 1 \le i \le m-s\}$ for odd $s \in [m/3, m/2]$: each $E_s$ decomposes into $3s - m$ isolated edges and $m - 2s$ edge-disjoint $P_3$'s, yielding $\mu_R(E_s) + \mu_B(E_s) = s + A_s$, where $A_s$ counts heterochromatic $P_3$'s. Thus breaking the linear slope~$4$ requires coupling edge colorings across multiple scales rather than analyzing a single cut or $1$D prefix counts alone.
+\end{remark}
+
+\subsection{Edge-Balanced Anti-Diagonal Extremal Coloring}
+
+\begin{proposition}[Balanced Anti-Diagonal Extremal Coloring]\label{prop:antidiag}
+For $n \ge 2$, color $\binom{[3n-2]}{2}$ by making $(u,v)$ ($u < v$) Red if $u + v \le 3n - 1$ and Blue if $u + v \ge 3n$. Then $\mu_R = \mu_B = n - 1$, and both color classes have $\frac{9}{4}n^2 + O(n)$ edges.
+\end{proposition}
+
+\begin{proof}
+Let $\{(x_1,y_1), \dots, (x_r,y_r)\}$ be a Red non-nested matching with $x_1 < \dots < x_r$ and $y_1 < \dots < y_r$. All $2r$ endpoints are distinct integers in $[3n-2]$ with $x_r < y_r$, so $x_r \ge r$ and $y_r \ge 2r$. Hence $3r \le x_r + y_r \le 3n - 1$, giving $r \le n - 1$. The order-reversing involution $v \mapsto (3n - 1) - v$ on $[3n-2]$ preserves non-nestedness and maps $u + v \ge 3n$ into $u' + v' \le 3n - 2$, so $\mu_B \le n - 1$. Equality is witnessed by $\{(i, n-1+i)\}_{i=1}^{n-1}$ (Red) and $\{(n+i, 2n-1+i)\}_{i=1}^{n-1}$ (Blue).
+\end{proof}
+
+%==============================================================================
+\section{Formal (Lean~4) and Computational Verification}\label{sec:verify}
+%==============================================================================
+
+\noindent\textbf{Lean~4 formalization (zero \textnormal{\texttt{sorry}}s).}
+All combinatorial, Ramsey, and structural barrier results of Sections~\ref{sec:lemmas}--\ref{sec:barrier}---namely Lemmas~\ref{lem:basic}, \ref{lem:sc}, \ref{lem:thresholds}, \ref{lem:3block}, and~\ref{lem:linearity}; Corollaries~\ref{cor:sc-global} and~\ref{cor:base}; Propositions~\ref{prop:engine}, \ref{prop:2d-barrier}, and~\ref{prop:antidiag}; and Theorems~\ref{thm:diag} and~\ref{thm:offdiag}---have been formally machine-checked in Lean~4 (\texttt{v4.37.0} with Mathlib \texttt{v4.37.0}) across nine source files totaling 5,349 lines:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item Seven core modules in {\small\texttt{NonNestedRamsey/}}: {\small\texttt{Basic.lean}}, {\small\texttt{SuperCrossing.lean}}, {\small\texttt{Thresholds.lean}}, {\small\texttt{ThreeBlock.lean}}, {\small\texttt{Engine.lean}}, {\small\texttt{MainTheorems.lean}}, and {\small\texttt{Barriers.lean}}.
+  \item Root entry {\small\texttt{NonNestedRamsey.lean}} (exporting direct {\small\texttt{Fin m}} theorems {\small\texttt{theorem\_diag\_fin}} and {\small\texttt{theorem\_offdiag\_fin}}) and axiom audit {\small\texttt{CheckAxioms.lean}}, confirming via {\small\texttt{\#print axioms}} that all $17$ declarations use only Lean's three standard axioms ({\small\texttt{propext}}, {\small\texttt{Classical.choice}}, {\small\texttt{Quot.sound}}), with zero {\small\texttt{sorry}}s and zero custom axioms.
+\end{itemize}
+
+\medskip
+\noindent\textbf{Independent Python testing.}
+In addition, a companion zero-dependency Python script (\texttt{verify\_proof.py}) independently tests all core lemmas on real $2$-colored graphs $K_m$ ($m \in [6,12]$) via an exact dynamic-programming solver for $\mu_R, \mu_B$:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{250 $2$-colored graphs $K_m$} (including 187 with shared prefix thresholds $A \cap \Bthr \neq \emptyset$): $0$ violations of Lemmas~\ref{lem:basic}--\ref{lem:3block}, Corollary~\ref{cor:sc-global}, and Lemma~\ref{lem:linearity}.
+  \item \textbf{2,250 explicit matching constructions} from Lemma~\ref{lem:sc}: every constructed matching verified as monochromatic, vertex-disjoint, and non-nested.
+  \item \textbf{5,840 embedded three-block triples} (2,920 forward, 2,920 reverse): $0$ violations, with minimum observed slack $0.000$ in~\eqref{eq:3b-even}.
+  \item \textbf{Optional Stopping identity, dyadic Vitali factor $\le 3$, Propositions~\ref{prop:2d-barrier} and~\ref{prop:antidiag}, and explicit constants} of Theorems~\ref{thm:diag}--\ref{thm:offdiag}: all verified with zero failures.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{BGT2024}
+J.~Bar\'at, A.~Gy\'arf\'as, and G.~T\'oth,
+\emph{Monochromatic spanning trees and matchings in ordered complete graphs},
+Journal of Graph Theory \textbf{105} (2024), no.~3, 523--541, arXiv:2210.10135.
+
+\bibitem{CC2025}
+\emph{Open problems of the 33rd Workshop on Cycles and Colourings},
+arXiv:2511.02892 (2025), Problem~1.
+
+\bibitem{BFT2025}
+J.~Bar\'at, A.~Freschi, and G.~T\'oth,
+\emph{Matchings avoiding ordered patterns},
+arXiv:2512.15461 (2025).
+
+\bibitem{DeCastro2026}
+P.~M.~M.~de Castro,
+\emph{Minimum blockers and extremal graphs for nonnested matchings},
+arXiv:2609.14484 (2026).
+
+\bibitem{Flowers2026}
+L.~Flowers,
+\emph{Off-diagonal ordered Ramsey numbers, improved general upper bounds, and safe-subset horizon obstructions for non-nested matching},
+preprint and Lean~4 formalization (2026); see also earlier upper-bound improvements by B.~Kov\'acs and K.~Z\'olomy.
+\end{thebibliography}
+
+\end{document}
